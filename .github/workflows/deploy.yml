@@ -27,8 +27,13 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=no -i private_key.pem ubuntu@${{ secrets.EC2_PUBLIC_IP }} << 'EOF'
               cd pandaiassessment_question_extraction
-              chmod +x ./deploy.sh
-              ./deploy.sh
+
+              sudo apt-get update && sudo apt-get install -y docker-compose
+
+              git pull origin main
+
+              docker-compose down || true
+              docker-compse up -d --build
           EOF
 
       - name: Clean Up

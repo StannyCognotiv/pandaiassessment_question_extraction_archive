@@ -1,0 +1,12 @@
+services:
+  fastapi-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    container_name: pandaiassessment-question-extraction-fastapi-server
+    restart: always
+    environment:
+      - UVICORN_HOST=0.0.0.0
+      - UVICORN_PORT=8000
