@@ -33,7 +33,7 @@ jobs:
               git pull origin main
 
               docker-compose down || true
-              docker-compse up -d --build
+              docker-compose up -d --build
           EOF
 
       - name: Clean Up
