@@ -28,10 +28,12 @@ jobs:
           ssh -o StrictHostKeyChecking=no -i private_key.pem ubuntu@${{ secrets.EC2_PUBLIC_IP }} << 'EOF'
               cd pandaiassessment_question_extraction
 
+              echo "[UPDATE] Updating unix packages"
               sudo apt-get update && sudo apt-get install -y docker-compose
 
               git pull origin main
 
+              echo "[DOCKER] Restarting containers..."
               docker-compose down || true
               docker-compose up -d --build
           EOF
