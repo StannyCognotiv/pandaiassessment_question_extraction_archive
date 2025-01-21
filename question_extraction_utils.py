@@ -1,12 +1,18 @@
 from datetime import datetime
+import os
 from PIL import Image
+from dotenv import load_dotenv
 
-import pandas as pd
-import pdf2image
 import openai
+import pdf2image
+import logging
 import base64
 import json
 import io
+
+load_dotenv()
+
+log = logging.getLogger("PandaiAssessment")
 
 
 def resize_image(image, new_width=794, new_height=1122):
@@ -185,6 +191,7 @@ def ask_openai(full_message, model="gpt-4o-2024-08-06"):
 
     # Initialize the client
     client = openai.OpenAI()
+    os.environ["OPENAI_API_KEY"] = os.environ.get("OPENAI_API_KEY")
 
     # Call AI Model
     response = client.chat.completions.create(
@@ -214,36 +221,33 @@ def question_extraction(all_pages, education_level):
     """
 
     # Prepare message to send to Open AI LLM
-    full_message = generate_question_extraction_message(
-        all_resized_pages, education_level
-    )
+    full_message = generate_question_extraction_message(all_pages, education_level)
 
     # Process information using Open AI LLM
+    log.info("===> Promping OpenAI LLM for question extraction")
     response_message, token_usage = ask_openai(full_message)
+    log.info("===> Question extraction completed")
 
     return response_message, token_usage
 
 
-def convert_json_str_to_dataframe(response_message):
+def extract_questions_from_pdf(filename: str):
+    image_files = pdf2image.convert_from_path(filename)
+    response_message, token_usage = question_extraction(image_files, "Secondary")
+    return response_message
+
+
+def parse_questions_from_json(question_dct):
     """
-    Converts a JSON formatted string response into a Pandas DataFrame.
+    Parse the extracted questions from JSON format to a list of dictionaries.
 
-    The function takes a string containing JSON data, removes any formatting
-    specific to code blocks, and parses it into a Python dictionary. It then
-    converts this dictionary into a DataFrame for further data manipulation
-    and analysis.
-
-    Args:
-        response_message (str): The JSON formatted string response to be converted.
+    Parameters:
+        questions_json (str): The extracted questions in JSON format.
 
     Returns:
-        pd.DataFrame: A DataFrame representation of the parsed JSON data.
+        list: A list of dictionaries representing the extracted questions.
     """
+    question_dct = question_dct.lstrip("```json").rstrip("```")
+    parsed_questions = json.loads(question_dct)
 
-    # Convert to dataframe
-    converted_message = json.loads(
-        response_message.replace("```json\n", "").split("\n```")[0]
-    )
-    df = pd.DataFrame(converted_message)
-
-    return df
+    return parsed_questions

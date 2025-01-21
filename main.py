@@ -5,10 +5,17 @@ from dotenv import load_dotenv
 import logging
 import os
 
+from question_extraction_utils import (
+    extract_questions_from_pdf,
+    parse_questions_from_json,
+)
 from word_to_pdf_utils import process_word_to_pdf
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
+
+TMP_DOCX_PATH = "temp.docx"
+TMP_PDF_PATH = "temp.pdf"
 
 
 s3 = boto3.resource(
@@ -28,7 +35,7 @@ class WordToPdfRequest(BaseModel):
 
 
 class ExtractQuestionsRequest(BaseModel):
-    pdf_url: str
+    pdf_name: str
 
 
 def generate_pdf_object_key(original_filename: str) -> str:
@@ -49,10 +56,10 @@ def convert_from_word_to_pdf(request: WordToPdfRequest):
     # Generate a unique PDF object key
     pdf_object_key = generate_pdf_object_key(original_filename)
 
-    s3.Bucket(bucket_name).download_file(original_filename, "temp.docx")
+    s3.Bucket(bucket_name).download_file(original_filename, TMP_DOCX_PATH)
     log.info("Downloaded Word file from S3")
 
-    output_path = process_word_to_pdf("temp.docx", "output", "temp.pdf")
+    output_path = process_word_to_pdf(TMP_DOCX_PATH, "output", TMP_PDF_PATH)
     log.info("Word file successfully converted to PDF, uploading to S3.")
 
     s3.Bucket(bucket_name).upload_file(output_path, pdf_object_key)
@@ -64,4 +71,35 @@ def convert_from_word_to_pdf(request: WordToPdfRequest):
         ExpiresIn=3600,  # URL expires in 1 hour
     )
 
+    os.remove("temp.docx")  # Cleanup temp.docx
+
     return {"s3_pdf_url": presigned_url}
+
+
+@app.post("/extract_questions_from_pdf/")
+def extract_questions(request: ExtractQuestionsRequest):
+    try:
+        log.info(f"===> Extracting questions from PDF: {request.pdf_name}")
+
+        pdf_filename = request.pdf_name.split("/")[-1]
+
+        s3.Bucket(bucket_name).download_file(pdf_filename, TMP_PDF_PATH)
+        log.info("===> Downloaded PDF file from S3. Converting...")
+
+        questions = extract_questions_from_pdf(TMP_PDF_PATH)
+
+        log.info("===> Questions extracted successfully.")
+
+        os.remove(TMP_PDF_PATH)
+
+        log.info("===> Parsing OpenAI response: " + questions)
+
+        questions_parsed = parse_questions_from_json(questions)
+
+        return {
+            "message": "Questions extracted successfully.",
+            "questions": questions_parsed,
+        }
+    except Exception as e:
+        log.error(f"Error extracting questions: {e}")
+        return {"message": "Error extracting questions."}
