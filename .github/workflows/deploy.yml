@@ -4,40 +4,108 @@ on:
   push:
     branches:
       - main
+      - staging
 
 jobs:
-  deploy-fastapi-server:
+  build:
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Write SSH Key to File
-        run: |
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
-          chmod 600 private_key.pem
-
-      - name: Set up SSH Agent
-        uses: webfactory/ssh-agent@v0.5.3
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Deploy FastAPI to EC2
+      - name: Set Environment Variables
         run: |
-          ssh -o StrictHostKeyChecking=no -i private_key.pem ubuntu@${{ secrets.EC2_PUBLIC_IP }} << 'EOF'
-              cd pandaiassessment_question_extraction
+          if [ "${{ github.ref }}" == "refs/heads/main" ]; then
+            export TAG="production"
+            echo "Running on default branch 'main': TAG = $TAG"
+            echo "TAG=$TAG" >> $GITHUB_ENV
+            echo "${{ secrets.ENV }}" >> .env
+          elif [ "${{ github.ref }}" == "refs/heads/staging" ]; then
+            export TAG="staging"
+            echo "Running on branch 'staging': TAG = $TAG"
+            echo "TAG=$TAG" >> $GITHUB_ENV
+            echo "${{ secrets.ENV }}" >> .env
+          fi
 
-              echo "[UPDATE] Updating unix packages"
-              sudo apt-get update && sudo apt-get install -y docker-compose
-
-              git pull origin main
-
-              echo "[DOCKER] Restarting containers..."
-              docker-compose down || true
-              docker-compose up -d --build
-          EOF
-
-      - name: Clean Up
+      - name: Set up SSH
         run: |
-          rm -f private_key.pem
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PK}}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -t rsa github.com >> ~/.ssh/known_hosts
+
+      - name: Build and Push Docker Image
+        run: |
+          docker build --build-arg SSH_PK="$(cat ~/.ssh/id_rsa)" -t ghcr.io/${{ github.repository }}:${{ env.TAG }} .
+          docker push ghcr.io/${{ github.repository }}:${{ env.TAG }}
+
+  deploy-staging:
+    runs-on: ubuntu-latest
+    needs: build
+    environment: staging
+
+    steps:
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY_STAGING }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ vars.SSH_HOST }} >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy to Staging
+        run: |
+          echo "Deploying to staging..."
+          ssh -o StrictHostKeyChecking=no ${{ vars.SSH_USER }}@${{ vars.SSH_HOST }} "cd ~/docker-pandai-microservices/pandai-assessment && make deploy-service && exit"
+          echo "Application successfully deployed to staging."
+
+    # Ensure that this job runs only on the 'staging' branch
+    if: github.ref == 'refs/heads/staging'
+
+  # deploy-fastapi-server:
+  #   runs-on: ubuntu-latest
+
+  #   steps:
+  #     - name: Checkout Repository
+  #       uses: actions/checkout@v3
+
+  #     - name: Write SSH Key to File
+  #       run: |
+  #         echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
+  #         chmod 600 private_key.pem
+
+  #     - name: Set up SSH Agent
+  #       uses: webfactory/ssh-agent@v0.5.3
+  #       with:
+  #         ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+  #     - name: Deploy FastAPI to EC2
+  #       run: |
+  #         ssh -o StrictHostKeyChecking=no -i private_key.pem ubuntu@${{ secrets.EC2_PUBLIC_IP }} << 'EOF'
+  #             cd pandaiassessment_question_extraction
+
+  #             echo "[UPDATE] Updating unix packages"
+  #             sudo apt-get update && sudo apt-get install -y docker-compose
+
+  #             git pull origin main
+
+  #             echo "[DOCKER] Restarting containers..."
+  #             docker-compose down || true
+  #             docker-compose up -d --build
+  #         EOF
+
+  #     - name: Clean Up
+  #       run: |
+  #         rm -f private_key.pem
