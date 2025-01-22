@@ -68,7 +68,7 @@ jobs:
       - name: Deploy to Staging
         run: |
           echo "Deploying to staging..."
-          ssh -o StrictHostKeyChecking=no ${{ vars.SSH_USER }}@${{ vars.SSH_HOST }} "cd ~/docker-pandai-microservices/pandai-assessment && make deploy-service && exit"
+          ssh -o StrictHostKeyChecking=no ${{ vars.SSH_USER }}@${{ vars.SSH_HOST }} "cd ~/docker-pandai-microservices/pandai-assessment && make deploy-question-extractor-service && exit"
           echo "Application successfully deployed to staging."
 
     # Ensure that this job runs only on the 'staging' branch
