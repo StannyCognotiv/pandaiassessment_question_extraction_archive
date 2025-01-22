@@ -65,6 +65,11 @@ jobs:
           ssh-keyscan -H ${{ vars.SSH_HOST }} >> ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
+      - name: Test Docker Pull Permissions
+        run: |
+          echo "Testing Docker pull permissions..."
+          docker pull ghcr.io/${{ github.repository }}/pandaiassessment_question_extraction:staging || exit 1
+
       - name: Deploy to Staging
         run: |
           echo "Deploying to staging..."
