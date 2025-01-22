@@ -73,7 +73,7 @@ def convert_from_word_to_pdf(request: WordToPdfRequest):
 
     os.remove("temp.docx")  # Cleanup temp.docx
 
-    return {"s3_pdf_url": presigned_url}
+    return {"pdf_object_key": pdf_object_key, "presigned_url": presigned_url}
 
 
 @app.post("/extract_questions_from_pdf/")
